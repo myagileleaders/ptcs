@@ -585,16 +585,17 @@
   var DETAIL_ICON = { date: ['calendar', C.blue], trainer: ['user', C.teal], location: ['pin', C.purple], audience: ['building', C.amber] };
 
   /* Footer details: icon + text per filled field, laid out from the inline start (right in RTL) */
-  function detailObjects(d, y, dark, left) {
+  function detailObjects(d, y, dark, left, flat) {
     left = left === undefined ? 0.4 : left;
+    var at = flat ? function (x) { return x; } : fx; // flat: the content master is mirrored as a whole
     var keys = ['date', 'trainer', 'location', 'audience'].filter(function (k) { return d[k]; });
     var out = [];
     if (!keys.length) return out;
     var slot = (W - 0.4 - left) / keys.length;
     keys.forEach(function (k, i) {
       var right = W - 0.4 - i * slot; // RTL: first item at the right edge
-      out.push({ image: { data: iconTile(DETAIL_ICON[k][0], DETAIL_ICON[k][1], 24), x: fx(right - 0.3, 0.26, left, W - 0.4 - left), y: y + 0.04, w: 0.26, h: 0.26 } });
-      out.push({ text: { text: d[k], options: { x: fx(right - slot + 0.1, slot - 0.5, left, W - 0.4 - left), y: y, w: slot - 0.5, h: 0.34, fontFace: FONT, fontSize: 12, color: dark ? 'E7EDF6' : C.ink, align: ALIGN, rtlMode: RTL, lang: LANG, valign: 'middle', fit: 'shrink' } } });
+      out.push({ image: { data: iconTile(DETAIL_ICON[k][0], DETAIL_ICON[k][1], 24), x: at(right - 0.3, 0.26, left, W - 0.4 - left), y: y + 0.04, w: 0.26, h: 0.26 } });
+      out.push({ text: { text: d[k], options: { x: at(right - slot + 0.1, slot - 0.5, left, W - 0.4 - left), y: y, w: slot - 0.5, h: 0.34, fontFace: FONT, fontSize: 12, color: dark ? 'E7EDF6' : C.ink, align: ALIGN, rtlMode: RTL, lang: LANG, valign: 'middle', fit: 'shrink' } } });
     });
     return out;
   }
@@ -624,18 +625,23 @@
     ].concat(strip(0.62, 0.05)).concat([
       { rect: { x: 0, y: 6.72, w: W, h: 0.78, fill: { color: 'FFFFFF' }, line: { color: 'FFFFFF', width: 0 } } },
       { line: { x: LM, y: 6.72, w: W - 0.4 - LM, h: 0, line: { color: C.line, width: 1 } } }
-    ]).concat(detailObjects(d, 6.8, false, LM)).concat([
-      { text: { text: PTC.plain(PTC.identity.copyrightHtml()), options: { x: 3.55, y: 7.15, w: 9.38, h: 0.28, fontFace: FONT, fontSize: 10, color: MUTED, align: 'right', rtlMode: RTL, lang: LANG } } },
-      { text: { text: PTC.identity.get().courseId, options: { x: 1.4, y: 7.15, w: 2.0, h: 0.28, fontFace: FONT, fontSize: 10, color: MUTED, align: 'left' } } }
+    ]).concat(detailObjects(d, 6.8, false, LM, true)).concat([
+      { text: { text: PTC.plain(PTC.identity.copyrightHtml()), options: { x: 3.55, y: 7.15, w: 9.38, h: 0.28, fontFace: FONT, fontSize: 10, color: MUTED, align: ALIGN, rtlMode: RTL, lang: LANG } } },
+      { text: { text: PTC.identity.get().courseId, options: { x: 1.4, y: 7.15, w: 2.0, h: 0.28, fontFace: FONT, fontSize: 10, color: MUTED, align: RTL ? 'left' : 'right' } } }
     ]);
     if (logoData('mark')) objects.push({ image: { data: logoData('mark'), x: W - 0.92, y: 0.1, w: 0.44, h: 0.44 } });
     /* the wave strip runs down the whole left edge, over the header and footer bands */
     if (stripPng) objects.push({ image: { data: stripPng, x: 0, y: 0, w: STRIP_W, h: 7.5 } });
+    if (!RTL) objects = objects.map(function (obj) {
+      var k = Object.keys(obj)[0], v = obj[k], o = {};
+      o[k] = k === 'text' ? { text: v.text, options: flip(v.options) } : flip(v);
+      return o;
+    });
     pptx.defineSlideMaster({
       title: 'PTC_CONTENT',
       background: washJpg ? { data: washJpg.replace(/^data:/, '') } : { color: LIGHTBG }, // soft painted wash (PTC.art)
       objects: objects,
-      slideNumber: { x: LM, y: 7.1, w: 0.6, h: 0.32, fontFace: FONT, fontSize: 12, bold: true, color: C.blue, align: 'left' }
+      slideNumber: flip({ x: LM, y: 7.1, w: 0.6, h: 0.32, fontFace: FONT, fontSize: 12, bold: true, color: C.blue, align: RTL ? 'left' : 'right' })
     });
   }
 
@@ -652,6 +658,20 @@
   /* Column widths are listed right to left, to match rtlRows */
   /* Shapes placed from the right edge: mirror x within [L, L + span] in a left-to-right deck */
   function fx(x, w, L, span) { return RTL ? x : L + L + span - x - w; }
+  /* English content slides are the mirror image of the Arabic: drawn in the Arabic geometry, every x is flipped
+     across the slide (deck map on the left, wave strip on the right); text keeps its own direction */
+  function flip(o) {
+    if (RTL || !o || typeof o.x !== 'number') return o;
+    var c = {}; Object.keys(o).forEach(function (k) { c[k] = o[k]; });
+    c.x = W - o.x - (typeof o.w === 'number' ? o.w : 0);
+    return c;
+  }
+  function mirrorSlide(sl) {
+    if (RTL) return;
+    sl.__mirrored = true;
+    ['addText', 'addShape', 'addTable'].forEach(function (fn) { var f = sl[fn].bind(sl); sl[fn] = function (a, o) { return f(a, flip(o)); }; });
+    var img = sl.addImage.bind(sl); sl.addImage = function (o) { return img(flip(o)); };
+  }
   function cols(widths) { return RTL ? widths : widths.slice().reverse(); }
   function rtlRows(rows) {
     return rows.map(function (r) {
@@ -716,8 +736,8 @@
     if (!PTC.has(sk + '.lead')) return null;
     var lead = plain(sk + '.lead');
     var lh = lead.length > 150 ? 1.15 : lead.length > 95 ? 0.95 : 0.7;
-    slide.addShape('rect', { x: fx(CARD.x + CARD.w - 0.32, 0.06, CARD.x, CARD.w), y: CARD.y + 0.28, w: 0.06, h: lh - 0.06, fill: { color: C.purple }, line: { color: C.purple, width: 0 } });
-    slide.addText.apply(slide, T(lead, { x: fx(CARD.x + 0.35, CARD.w - 0.8, CARD.x, CARD.w), y: CARD.y + 0.25, w: CARD.w - 0.8, h: lh, fontSize: 18, color: '3A4658', valign: 'middle', fit: 'shrink' }));
+    slide.addShape('rect', { x: CARD.x + CARD.w - 0.32, y: CARD.y + 0.28, w: 0.06, h: lh - 0.06, fill: { color: C.purple }, line: { color: C.purple, width: 0 } });
+    slide.addText.apply(slide, T(lead, { x: CARD.x + 0.35, y: CARD.y + 0.25, w: CARD.w - 0.8, h: lh, fontSize: 18, color: '3A4658', valign: 'middle', fit: 'shrink' }));
     slide.addShape('line', { x: CARD.x + 0.35, y: CARD.y + 0.4 + lh, w: CARD.w - 0.7, h: 0, line: { color: C.line, width: 1 } });
     return { x: CARD.x + 0.35, y: CARD.y + 0.5 + lh, w: CARD.w - 0.7, h: CARD.h - 0.7 - lh };
   }
@@ -839,7 +859,7 @@
     /* Objective numbers: white on a pink circle, centred in the (rightmost) number column */
     var d = Math.min(0.56, orh * 0.62);
     m.objectives.forEach(function (o, i) {
-      slide.addText(String(o.n), { shape: 'ellipse', x: fx(tx + tw - numW + (numW - d) / 2, d, tx, tw), y: oy + i * orh + (orh - d) / 2, w: d, h: d,
+      slide.addText(String(o.n), { shape: 'ellipse', x: tx + tw - numW + (numW - d) / 2, y: oy + i * orh + (orh - d) / 2, w: d, h: d,
         fill: { color: 'E0457B' }, line: { color: 'FFFFFF', width: 1.5 }, fontFace: FONT, fontSize: Math.round(d * 36), bold: true,
         color: 'FFFFFF', align: 'center', valign: 'middle', margin: 0 });
     });
@@ -886,14 +906,14 @@
       var tw = (gw - gap * (cols - 1)) / cols, th = Math.min(1.3, (gh - gap * (rowsN - 1)) / rowsN);
       for (var i = 1; i <= count; i++) {
         var col = (i - 1) % cols, row = Math.floor((i - 1) / cols);
-        var x = fx(gx + gw - (col + 1) * tw - col * gap, tw, gx, gw); // first tile at the inline start
+        var x = gx + gw - (col + 1) * tw - col * gap; // first tile on the right (on the left once an LTR slide is mirrored)
         var y = gy + row * (th + gap);
         var tone = OPTION_TONES[(i - 1) % OPTION_TONES.length];
         slide.addShape(pptx.ShapeType.roundRect, { x: x, y: y, w: tw, h: th, fill: { color: 'F6F8FB' }, line: { color: C.line, width: 1 }, rectRadius: 0.1 });
-        slide.addShape(pptx.ShapeType.ellipse, { x: fx(x + tw - 0.75, 0.55, x, tw), y: y + (th - 0.55) / 2, w: 0.55, h: 0.55, fill: { color: tone }, line: { color: tone, width: 0 } });
-        slide.addText(OPTION_LETTERS[i - 1] || String(i), { x: fx(x + tw - 0.75, 0.55, x, tw), y: y + (th - 0.55) / 2, w: 0.55, h: 0.55, fontFace: FONT, fontSize: 18, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle' });
+        slide.addShape(pptx.ShapeType.ellipse, { x: x + tw - 0.75, y: y + (th - 0.55) / 2, w: 0.55, h: 0.55, fill: { color: tone }, line: { color: tone, width: 0 } });
+        slide.addText(OPTION_LETTERS[i - 1] || String(i), { x: x + tw - 0.75, y: y + (th - 0.55) / 2, w: 0.55, h: 0.55, fontFace: FONT, fontSize: 18, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle' });
         var ot = PTC.plain(PTC.quiz.optionText(qid, i));
-        slide.addText.apply(slide, T(ot, { x: fx(x + 0.2, tw - 1.1, x, tw), y: y + 0.05, w: tw - 1.1, h: th - 0.1, fontSize: ot.length > 110 ? 15 : ot.length > 90 ? 16 : ot.length > 50 ? 18 : 20, color: C.ink, valign: 'middle', fit: 'shrink' }));
+        slide.addText.apply(slide, T(ot, { x: x + 0.2, y: y + 0.05, w: tw - 1.1, h: th - 0.1, fontSize: ot.length > 110 ? 15 : ot.length > 90 ? 16 : ot.length > 50 ? 18 : 20, color: C.ink, valign: 'middle', fit: 'shrink' }));
       }
       var right = PTC.instructor && PTC.instructor.available() && PTC.quiz.correctChoice ? PTC.quiz.correctChoice(qid) : null;
       var qnotes = [];
@@ -931,7 +951,7 @@
     if (!PTC.loc || !PTC.loc.enabled()) return;
     var lx = dark ? 2.55 : 2.9;
     slide.addImage({ data: iconTile('locate', dark ? '5CC8E2' : C.cyan, 24), x: lx, y: dark ? 7.12 : 7.15, w: 0.24, h: 0.24 });
-    slide.addText(code, { x: lx + 0.29, y: dark ? 7.08 : 7.11, w: 4.2, h: 0.32, fontFace: 'Consolas', fontSize: 10, color: dark ? 'C9D2DF' : C.cyan, align: 'left', valign: 'middle' });
+    slide.addText(code, { x: lx + 0.29, y: dark ? 7.08 : 7.11, w: 4.2, h: 0.32, fontFace: 'Consolas', fontSize: 10, color: dark ? 'C9D2DF' : C.cyan, align: slide.__mirrored ? 'right' : 'left', valign: 'middle' }); // next to its icon on a mirrored slide too
     slide.__locNote = '⌖ ' + code;
   }
 
@@ -1016,13 +1036,14 @@
     '<path d="M11 8 H3.6 A1.5 1.5 0 0 0 3.6 11 H9 A1.4 1.4 0 0 0 9 13.8 A1.3 1.3 0 0 0 9.4 16.4 A1.2 1.2 0 0 0 10.2 18.8 H17 Q19.4 18.8 19.4 16.6 V9.6 Q19.4 7 17 7 H14 L12.2 5.4 A1.2 1.2 0 0 0 10.4 6.9 Z" ' +
     'fill="#FFD9A8" stroke="#8A5A00" stroke-width="1.2" stroke-linejoin="round"/>' +
     '<path d="M9 13.8 H12.4 M9.4 16.4 H12.4" stroke="#8A5A00" stroke-width="1" stroke-linecap="round"/></svg>';
+  var HAND_LTR = HAND.replace(/(<svg[^>]*>)/, '$1<g transform="translate(24 0) scale(-1 1)">').replace(/<\/svg>$/, '</g></svg>');
   function unitPin(slide, y, h) {
     var d = 0.24;
     slide.addImage({ data: iconTile('pin', C.amber, 24), x: RAIL_X - d / 2, y: y + (h - d) / 2, w: d, h: d });
   }
   function topicHand(slide, y, h) {
     var d = Math.min(0.28, h + 0.04);
-    slide.addImage({ data: svgDataUri(HAND), x: RAIL_X - d / 2, y: y + (h - d) / 2, w: d, h: d });
+    slide.addImage({ data: svgDataUri(RTL ? HAND : HAND_LTR), x: RAIL_X - d / 2, y: y + (h - d) / 2, w: d, h: d });
   }
 
   /* ---------- Abbreviations line ---------- */
@@ -1094,9 +1115,10 @@
       var left = right - col.w;
       col.items.forEach(function (e, r) {
         var y = ABBR_BOX.y + 0.03 + r * ROW_H;
-        slide.addText(e.code, { x: left, y: y, w: col.codeW, h: ROW_H, margin: 0, fontFace: FONT, fontSize: FS, bold: true, color: C.blue,
+        slide.addText(e.code, { x: slide.__mirrored ? left + col.w - col.codeW : left, y: y, // code first once mirrored too
+             w: col.codeW, h: ROW_H, margin: 0, fontFace: FONT, fontSize: FS, bold: true, color: C.blue,
              align: 'left', valign: 'middle', lang: 'en-US', wrap: false });
-        slide.addText(e.full, { x: left + col.codeW, y: y, w: col.w - col.codeW, h: ROW_H, margin: 0, fontFace: FONT, fontSize: FS, color: MUTED,
+        slide.addText(e.full, { x: slide.__mirrored ? left : left + col.codeW, y: y, w: col.w - col.codeW, h: ROW_H, margin: 0, fontFace: FONT, fontSize: FS, color: MUTED,
              align: 'left', valign: 'middle', lang: 'en-US', wrap: false });
       });
       right -= col.w;
@@ -1366,6 +1388,7 @@
       counter++;
       drawAbbrLine(prev); // the previous slide is complete
       if (opts && opts.masterName === 'PTC_CONTENT') {
+        mirrorSlide(sl);
         addHeader(sl, DECK.headers[counter] || PTC.identity.titleParts().main);
         drawMap(sl, counter);
         /* from here on, text drawn on the slide is scanned for abbreviations */
