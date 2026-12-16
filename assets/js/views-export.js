@@ -604,12 +604,24 @@
     return [C.blue, C.teal, C.purple, C.amber].map(function (c, i) { return { rect: { x: i * q, y: y, w: q, h: h, fill: { color: c }, line: { color: c, width: 0 } } }; });
   }
 
+  /* Header band text, drawn on each slide (planDeck sets it per slide): the topic's short header, the unit's on
+     slides that belong to no topic, the course title on the overview slides */
+  function addHeader(slide, text) {
+    slide.addText(text, { x: LM, y: 0.1, w: (logoData('mark') ? 11.95 : 12.5) - (LM - 0.4), h: 0.44, fontFace: FONT, fontSize: 16, bold: true, color: C.blue, align: ALIGN, rtlMode: RTL, lang: LANG, valign: 'middle', fit: 'shrink' });
+  }
+  /* <key>.topic.<id>.short and <key>.short are the short forms; the full title when no short form is written */
+  function slideHeader(x, sp) {
+    var key = PTC.course.textKey(x.module.id);
+    var t = PTC.slideTopic ? PTC.slideTopic(x.module, sp.key, sp.diagram) : sp.topic; // explicit link when topics are not matched
+    var base = t ? key + '.topic.' + t : key;
+    return plain(PTC.has(base + '.short') ? base + '.short' : (t ? base : base + '.title'));
+  }
+
   function defineMaster(pptx, d) {
     var logo = PTC.identity.logo();
     var objects = [
       { rect: { x: 0, y: 0, w: W, h: 0.62, fill: { color: 'FFFFFF' }, line: { color: 'FFFFFF', width: 0 } } }
     ].concat(strip(0.62, 0.05)).concat([
-      { text: { text: d.title || PTC.identity.titleParts().main, options: { x: LM, y: 0.1, w: (logoData('mark') ? 11.95 : 12.5) - (LM - 0.4), h: 0.44, fontFace: FONT, fontSize: 16, bold: true, color: C.blue, align: ALIGN, rtlMode: RTL, lang: LANG, valign: 'middle' } } },
       { rect: { x: 0, y: 6.72, w: W, h: 0.78, fill: { color: 'FFFFFF' }, line: { color: 'FFFFFF', width: 0 } } },
       { line: { x: LM, y: 6.72, w: W - 0.4 - LM, h: 0, line: { color: C.line, width: 1 } } }
     ]).concat(detailObjects(d, 6.8, false, LM)).concat([
@@ -961,11 +973,12 @@
     return plain('slides.' + key + '.' + s.key + '.title');
   }
   function planDeck(mods, withOverview) {
-    var n = 0, plan = { modules: [] };
+    var n = 0, plan = { modules: [], headers: {} };
     if (withOverview) {
       var ov = overviewSlides();
       plan.modules.push({ label: PTC.tt('ui.dash.overview'), from: 1, to: 1 + ov.length,
         sections: ov.map(function (o, i) { return { label: PTC.tt(o.title), from: i + 2, to: i + 2 }; }) });
+      ov.forEach(function (o, i) { plan.headers[i + 2] = PTC.identity.titleParts().main; });
       n = 1 + ov.length;
     }
     mods.forEach(function (x, i) {
@@ -974,6 +987,7 @@
         var count = sp.layout === 'check' ? Math.max(1, (PTC.quiz && PTC.quiz.forModule ? PTC.quiz.forModule(x.module.id).length : 0))
           : sp.layout === 'diagram' ? matrixPageCount(sp.diagram) : 1;
         if (sp.layout !== 'title') entry.sections.push({ label: slideLabel(x, sp), from: n + 1, to: n + count });
+        for (var k = 1; k <= count; k++) plan.headers[n + k] = slideHeader(x, sp);
         n += count;
       });
       entry.to = n;
@@ -1352,6 +1366,7 @@
       counter++;
       drawAbbrLine(prev); // the previous slide is complete
       if (opts && opts.masterName === 'PTC_CONTENT') {
+        addHeader(sl, DECK.headers[counter] || PTC.identity.titleParts().main);
         drawMap(sl, counter);
         /* from here on, text drawn on the slide is scanned for abbreviations */
         var addText = sl.addText.bind(sl);
