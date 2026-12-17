@@ -193,4 +193,85 @@
     if (saved) showResults(saved); else showTest();
     return PTC.tt('ui.test.' + kind + '.title');
   });
+
+  /* ---------- Question bank (#/questions, #/questions/<module id>) ----------
+     Every unit's check questions in one place, grouped by day, plus links to the two tests. A unit's questions
+     are the same cards as on its page (same stored answers), built when its panel is first opened. */
+
+  function checkCount() {
+    return PTC.course.moduleIds().reduce(function (n, id) { return n + PTC.quiz.forModule(id).length; }, 0);
+  }
+
+  PTC.menu.add({ href: '#/questions', label: 'ui.questions.title', icon: 'quiz', when: function () { return checkCount() > 0; } });
+
+  function answeredCount(list) {
+    return list.filter(function (qid) { return PTC.store.get('check.' + qid, null); }).length;
+  }
+
+  function testCard(kind) {
+    var list = ids(kind);
+    if (!list.length) return null;
+    var saved = result(kind);
+    var s = saved ? score(kind, saved.answers || {}) : null;
+    return el('li', null, [el('a', { class: 'card link-card', href: '#/test/' + kind }, [
+      el('span', { class: 'chip-row' }, [
+        el('span', { class: 'chip', text: PTC.tt('ui.test.items', { n: list.length }) }),
+        s ? el('span', { class: 'chip', text: PTC.tt('ui.quiz.score', { score: s.correct, total: s.total }) }) : null
+      ]),
+      el('span', { class: 'link-card__title', text: PTC.tt('ui.test.' + kind + '.title') })
+    ])]);
+  }
+
+  function unitPanel(x, index, target) {
+    var m = x.module, list = PTC.quiz.forModule(m.id);
+    if (!list.length) return null;
+    var done = answeredCount(list);
+    var status = el('span', { class: 'chip', text: PTC.tt('ui.questions.answered', { done: done, n: list.length }) });
+    var panel = el('details', { class: 'disclosure', id: 'q-' + m.id }, [
+      el('summary', null, [el('span', null, [
+        el('span', { class: 'chip', text: 'U' + (index + 1) }), ' ',
+        el('span', { html: PTC.course.moduleTitle(m.id) }), ' ', status
+      ])])
+    ]);
+    var body = null;
+    panel.addEventListener('toggle', function () {
+      if (!panel.open) { status.textContent = PTC.tt('ui.questions.answered', { done: answeredCount(list), n: list.length }); return; }
+      if (body) return;
+      body = el('div', { class: 'disclosure__body' }, [
+        el('p', null, [el('a', { href: '#/module/' + m.id, text: PTC.tt('ui.questions.openUnit') })]),
+        PTC.ui.moduleCheck(m.id)
+      ]);
+      panel.appendChild(body);
+    });
+    if (target === m.id) {
+      panel.open = true;
+      setTimeout(function () { panel.scrollIntoView({ block: 'start' }); }, 0);
+    }
+    return panel;
+  }
+
+  PTC.route('questions', function (main, args) {
+    var target = args && args[0];
+    var page = el('div', { class: 'container' });
+    main.appendChild(page);
+    page.appendChild(PTC.ui.breadcrumb([{ label: PTC.t('ui.nav.home'), href: '#/' }, { label: PTC.t('ui.questions.title') }]));
+    page.appendChild(el('header', { class: 'page-head' }, [
+      el('div', { class: 'page-head__eyebrow' }, [el('span', { class: 'chip', text: PTC.tt('ui.test.items', { n: checkCount() }) })]),
+      el('h1', { text: PTC.tt('ui.questions.title') }),
+      el('p', { class: 'page-head__lead', text: PTC.tt('ui.questions.intro') })
+    ]));
+
+    var tests = ['pre', 'final'].map(testCard).filter(Boolean);
+    if (tests.length) page.appendChild(PTC.ui.section('ui.questions.tests', [el('ul', { class: 'link-cards' }, tests)]));
+
+    PTC.course.days().forEach(function (d) {
+      var panels = d.data.modules.map(function (m, i) { return unitPanel({ day: d, module: m }, i, target); }).filter(Boolean);
+      if (!panels.length) return;
+      var head = el('div', { class: 'section__head' }, [el('h2', null, [
+        el('span', { text: PTC.tt('ui.day.label', { n: d.n }) + ' · ' }), el('span', { html: PTC.t(d.id + '.title') })
+      ])]);
+      page.appendChild(el('section', { class: 'section' }, [head].concat(panels)));
+    });
+    return PTC.tt('ui.questions.title');
+  });
 })();
