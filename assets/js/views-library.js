@@ -223,7 +223,7 @@
     var showInstructor = PTC.instructor && PTC.instructor.on();
     var head = el('header', { class: 'page-head' }, [
       el('div', { class: 'page-head__eyebrow' }, [
-        el('span', { class: 'chip' }, [PTC.bdi(x.id)]),
+        el('span', { class: 'chip', text: PTC.ui.exerciseLabel(x) }),
         x.fictional ? el('span', { class: 'chip chip--fictional', title: PTC.tt('ui.label.fictionalHint'), text: PTC.tt('ui.label.fictional') }) : null,
         el('span', { class: 'chip' }, [PTC.ui.duration(x.min)]),
         el('span', { class: 'chip chip--icon' }, [PTC.ui.iconMark('team', PTC.tt('ui.exercise.teams'))]),

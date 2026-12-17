@@ -28,12 +28,20 @@
     ]);
   }
 
+  /* Readable exercise label, "Day 1 · Exercise 1": the day of its unit and its place among that day's exercises
+     (the code, d1-ex1, stays in links and location markers) */
+  PTC.ui.exerciseLabel = function (x) {
+    var day = PTC.course.module(x.module).day;
+    var n = (day.data.exercises || []).map(function (e) { return e.id; }).indexOf(x.id) + 1;
+    return PTC.tt('ui.exercise.label', { day: day.n, n: n || 1 });
+  };
+
   PTC.ui.exerciseCard = function (x) {
     var section = PTC.course.capstoneSection(PTC.course.module(x.module).day.id);
     return el('div', { class: 'card exercise-card' }, [
       el('h3', { class: 'exercise-card__title' }, [
         el('a', { href: '#/exercise/' + x.id }, [
-          PTC.bdi(x.id), document.createTextNode(' '),
+          document.createTextNode(PTC.ui.exerciseLabel(x) + ': '),
           el('span', { html: PTC.t(PTC.course.textKey(x.id) + '.title') })
         ])
       ]),

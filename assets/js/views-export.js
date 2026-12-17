@@ -331,7 +331,7 @@
 
   function exerciseSection(x, withSolution) {
     var key = PTC.course.textKey(x.id);
-    var parts = [el('p', { class: 'print-module__eyebrow' }, [PTC.bdi(x.id), ' · ', PTC.ui.minutes(x.min), x.fictional ? ' · ' + PTC.tt('ui.label.fictional') : '']),
+    var parts = [el('p', { class: 'print-module__eyebrow' }, [PTC.ui.exerciseLabel(x), ' · ', PTC.ui.minutes(x.min), x.fictional ? ' · ' + PTC.tt('ui.label.fictional') : '']),
       el('h2', { html: PTC.t(key + '.title') })];
     ['brief', 'steps', 'worksheet', 'deliverable', 'criteria'].concat(withSolution ? ['solution'] : []).forEach(function (s) {
       if (!PTC.has(key + '.' + s)) return;
